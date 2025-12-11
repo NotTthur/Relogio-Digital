@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Relógio Digital — Ajustável / Sincronizável (correção)</title>
+  <style>
+    :root{--bg:#0f1724;--card:#0b1220;--accent:#7c3aed;--text:#e6eef8}
+    *{box-sizing:border-box}
+    body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;
+      background:linear-gradient(135deg,#071127 0%, #0f1724 100%);color:var(--text);
+      font-family:Inter, system-ui, -apple-system, 'Segoe UI', Roboto, Arial;padding:24px;}
+    .card{width:420px;max-width:100%;background:linear-gradient(180deg,var(--card), #071026);
+      border-radius:16px;padding:20px;box-shadow:0 10px 30px rgba(2,6,23,0.6);display:flex;flex-direction:column;gap:16px}
+    .clock{font-size:56px;font-weight:700;letter-spacing:2px;text-align:center;padding:18px 12px;
+      border-radius:12px;background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+      display:flex;align-items:center;justify-content:center}
+    .sub{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+    input[type=number]{width:78px;padding:8px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.06);
+      background:rgba(255,255,255,0.03);color:var(--text);font-weight:600;text-align:center}
+    .btn{padding:8px 12px;border-radius:10px;border:0;cursor:pointer;font-weight:700;background:linear-gradient(90deg,var(--accent), #4c1d95);color:white}
+    .btn.secondary{background:transparent;border:1px solid rgba(255,255,255,0.06);color:var(--text);font-weight:600}
+    .small{padding:6px 10px;font-size:14px}
+    .row{display:flex;gap:8px;align-items:center}
+    .status{font-size:13px;color:rgba(230,238,248,0.7)}
+    footer{font-size:12px;color:rgba(230,238,248,0.6);text-align:center}
+    @media (max-width:480px){.clock{font-size:40px} input[type=number]{width:66px}}
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div class="clock" id="display">--:--:--</div>
+
+    <div class="sub">
+      <div>
+        <label for="hh">Definir horário (H:M:S)</label>
+        <div class="row" style="margin-top:6px">
+          <input type="number" id="hh" min="0" max="23" placeholder="HH" />
+          <input type="number" id="mm" min="0" max="59" placeholder="MM" />
+          <input type="number" id="ss" min="0" max="59" placeholder="SS" />
+        </div>
+      </div>
+
+      <div class="controls">
+        <button class="btn" id="setTime">Definir e iniciar</button>
+        <button class="btn secondary" id="syncNow">Sincronizar com agora</button>
+        <button class="btn secondary small" id="pauseResume">Pausar</button>
+      </div>
+    </div>
+
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+      <div class="status" id="mode">Modo: <strong>—</strong></div>
+      <div class="status" id="lastSync">Última sincronização: —</div>
+    </div>
+
+    <footer>Você pode alterar a hora manualmente ou clicar em "Sincronizar com agora".</footer>
+  </main>
+
+  <script>
+    const display = document.getElementById('display');
+    const hhInput = document.getElementById('hh');
+    const mmInput = document.getElementById('mm');
+    const ssInput = document.getElementById('ss');
+    const setBtn = document.getElementById('setTime');
+    const syncBtn = document.getElementById('syncNow');
+    const pauseBtn = document.getElementById('pauseResume');
+    const modeLabel = document.getElementById('mode');
+    const lastSync = document.getElementById('lastSync');
+
+    let tickTimer = null;
+    let currentDate = new Date();
+    let running = true;
+
+    function pad(n){ return String(n).padStart(2,'0'); }
+
+    function render(){
+      display.textContent = `${pad(currentDate.getHours())}:${pad(currentDate.getMinutes())}:${pad(currentDate.getSeconds())}`;
+    }
+
+    // startTicking: alinha o próximo tick para o início do próximo segundo
+    function startTicking(){
+      stopTicking();
+      // calcula ms até o próximo segundo exato
+      const now = Date.now();
+      const delay = 1000 - (now % 1000);
+      tickTimer = setTimeout(function tick(){
+        if(running){
+          currentDate = new Date(currentDate.getTime() + 1000);
+          render();
+        }
+        // organiza próximo tick para manter alinhamento com segundos inteiros
+        tickTimer = setTimeout(tick, 1000 - (Date.now() % 1000));
+      }, delay);
+    }
+
+    function stopTicking(){
+      if(tickTimer) { clearTimeout(tickTimer); tickTimer = null; }
+    }
+
+    function updateModeText(text){
+      modeLabel.innerHTML = 'Modo: <strong>' + text + '</strong>';
+    }
+
+    function updateLastSync(){
+      lastSync.textContent = 'Última sincronização: ' + (new Date()).toLocaleString();
+    }
+
+    function initWithNow(){
+      currentDate = new Date();
+      render();
+      updateModeText('Sincronizado com relógio do sistema');
+      updateLastSync();
+    }
+
+    // validação robusta dos inputs: exige que o usuário preencha todos os 3 campos
+    function readInputs(){
+      const hhVal = hhInput.value.trim();
+      const mmVal = mmInput.value.trim();
+      const ssVal = ssInput.value.trim();
+
+      if(hhVal === '' || mmVal === '' || ssVal === ''){
+        return { ok:false, msg:'Preencha HH, MM e SS antes de definir (todos obrigatórios).' };
+      }
+      const hh = Number(hhVal), mm = Number(mmVal), ss = Number(ssVal);
+      if(!Number.isInteger(hh) || hh < 0 || hh > 23) return { ok:false, msg:'Horas inválidas (0-23).' };
+      if(!Number.isInteger(mm) || mm < 0 || mm > 59) return { ok:false, msg:'Minutos inválidos (0-59).' };
+      if(!Number.isInteger(ss) || ss < 0 || ss > 59) return { ok:false, msg:'Segundos inválidos (0-59).' };
+      return { ok:true, hh, mm, ss };
+    }
+
+    setBtn.addEventListener('click', ()=>{
+      const r = readInputs();
+      if(!r.ok){ alert(r.msg); return; }
+      const now = new Date();
+      currentDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), r.hh, r.mm, r.ss);
+      render();
+      updateModeText('Manual');
+      updateLastSync();
+      running = true;
+      pauseBtn.textContent = 'Pausar';
+      startTicking();
+    });
+
+    syncBtn.addEventListener('click', ()=>{
+      initWithNow();
+      running = true;
+      pauseBtn.textContent = 'Pausar';
+      startTicking();
+    });
+
+    pauseBtn.addEventListener('click', ()=>{
+      running = !running;
+      pauseBtn.textContent = running ? 'Pausar' : 'Retomar';
+      updateModeText(running ? (modeLabel.textContent.includes('Sincronizado') ? 'Sincronizado com relógio do sistema' : 'Manual') : 'Pausado');
+    });
+
+    // Enter nos inputs define
+    [hhInput, mmInput, ssInput].forEach(inp=>{
+      inp.addEventListener('keyup', (e)=>{ if(e.key === 'Enter') setBtn.click(); });
+      inp.addEventListener('input', ()=>{ // garante limites
+        if(inp.value === '') return;
+        const v = Number(inp.value);
+        if(inp === hhInput && (v < 0 || v > 23)) inp.value = Math.max(0, Math.min(23, Math.floor(v) || 0));
+        if((inp === mmInput || inp === ssInput) && (v < 0 || v > 59)) inp.value = Math.max(0, Math.min(59, Math.floor(v) || 0));
+      });
+    });
+
+    document.addEventListener('visibilitychange', ()=>{
+      if(!document.hidden){
+        // evitar saltos grandes quando volta a aba
+        render();
+      }
+    });
+
+    // inicialização
+    initWithNow();
+    startTicking();
+  </script>
+</body>
+</html>
